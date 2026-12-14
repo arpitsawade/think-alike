@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Think Alike — Two-player word game</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d33;--line:#2b3858;--muted:#9eabc7;--a:#69a7ff;--b:#c18bff;--good:#54d6a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#192747,var(--bg) 60%);color:#f4f6ff;font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+main{width:min(720px,100%)}header{text-align:center;margin-bottom:22px}.eyebrow{color:#9bb8ff;letter-spacing:.18em;font-size:12px;font-weight:800}h1{font-size:clamp(38px,8vw,64px);margin:4px 0;letter-spacing:-.06em}header p{color:var(--muted);margin:0}
+.panel{background:#151d33eF;border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:0 20px 60px #0005;margin:12px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:130px}button,input{font:inherit;border-radius:12px;padding:13px 15px;border:1px solid var(--line)}input{background:#0d1427;color:white;width:100%;outline:none}input:focus{border-color:var(--a)}button{background:#29395f;color:white;font-weight:750;cursor:pointer}button.primary{background:linear-gradient(120deg,#397eea,#8050d9);border:0}button:disabled{opacity:.45;cursor:not-allowed}.muted{color:var(--muted)}.hidden{display:none!important}.code{font-size:25px;letter-spacing:.15em;font-weight:900;color:#fff}.status{text-align:center;color:#c6d3ef;min-height:25px}.timer{font-size:54px;font-weight:900;text-align:center;line-height:1.1;margin:12px}.topic{font-size:clamp(26px,6vw,40px);font-weight:900;text-align:center;margin:8px 0 18px}.players{display:grid;grid-template-columns:1fr 1fr;gap:10px}.player{padding:14px;border-radius:15px;background:#0d1427;border:1px solid var(--line);text-align:center}.player strong{display:block}.a{color:var(--a)}.b{color:var(--b)}.rounds{display:flex;gap:5px;justify-content:center;margin:15px 0}.dot{width:18px;height:7px;border-radius:9px;background:#35415d}.dot.done{background:var(--good)}.dot.current{background:#e8bd68}.result{font-size:28px;font-weight:900;text-align:center;margin:12px}.small{font-size:13px}.chat{margin-top:16px;border:1px solid var(--line);border-radius:15px;padding:12px;background:#0d1427}.chatlog{height:115px;overflow:auto;display:flex;flex-direction:column;gap:7px;margin:10px 0}.bubble{max-width:88%;padding:8px 11px;border-radius:12px;background:#263555;overflow-wrap:anywhere}.bubble.mine{align-self:flex-end;background:#354b78}.bubble .who{display:block;font-size:10px;color:#aebee0;margin-bottom:2px}.chatform{display:flex;gap:8px}.chatform input{min-width:0}.chatform button{flex:0 0 auto}.footer{text-align:center;color:#7f8ba8;font-size:12px;margin-top:16px}
+@media(max-width:480px){.panel{padding:18px}.players{gap:7px}}
+</style></head>
+<body><main>
+<header><div class="eyebrow">A TWO-PLAYER WORD GAME</div><h1>Think Alike<span style="color:#8b8cff">.</span></h1><p>Two minds. One word. Can you sync?</p></header>
+<section id="lobby" class="panel">
+ <h2>Play with a friend</h2><p class="muted">Create a room and share its code, or join with a code from your friend. Both players need this page open and an internet connection.</p>
+ <div class="row"><button class="primary" id="create">Create room</button><div><input id="joinCode" placeholder="ROOM CODE" maxlength="6" autocomplete="off"></div><button id="join">Join room</button></div>
+ <p id="lobbyStatus" class="status" aria-live="polite"></p>
+ <div id="shareBox" class="hidden"><p class="muted">Share this room code with Player B:</p><div class="code" id="roomCode"></div><button id="copy">Copy code</button></div>
+</section>
+<section id="game" class="panel hidden">
+ <div class="row" style="align-items:center"><div><span class="muted small">ROOM</span><div id="roomLabel" class="code" style="font-size:18px"></div></div><div style="text-align:right"><span class="muted small">YOU ARE</span><div id="role" style="font-weight:900"></div></div></div>
+ <div class="players" style="margin-top:18px"><div class="player"><strong class="a">PLAYER A</strong><span id="aState" class="small muted">Connected</span></div><div class="player"><strong class="b">PLAYER B</strong><span id="bState" class="small muted">Waiting</span></div></div>
+ <div id="topicPhase" class="hidden">
+  <h2 style="text-align:center">Choose your topic</h2><div class="muted small" style="text-align:center">Discuss quickly, then Player A enters the agreed topic.</div><div class="timer" id="topicTimer">10</div>
+  <div id="topicHost" class="hidden"><input id="topicInput" placeholder="Agreed topic (e.g. animals)"><button class="primary" id="setTopic" style="width:100%;margin-top:10px">Lock topic</button></div>
+  <p id="topicWait" class="status"></p>
+  <div class="chat">
+   <strong>Quick chat</strong> <span class="muted small">· discuss your topic together</span>
+   <div id="chatLog" class="chatlog" aria-live="polite"><div class="muted small">Messages appear here while choosing a topic.</div></div>
+   <form id="chatForm" class="chatform"><input id="chatInput" maxlength="180" placeholder="Message your friend…" autocomplete="off"><button type="submit">Send</button></form>
+  </div>
+ </div>
+ <div id="roundPhase" class="hidden">
+  <div class="rounds" id="roundDots"></div><div class="muted small" style="text-align:center">ROUND <span id="roundNo">1</span> OF 10</div>
+  <div class="topic" id="topicDisplay"></div><div class="timer" id="roundTimer">5</div>
+  <div class="row"><input id="wordInput" placeholder="Your word…" maxlength="32" autocomplete="off"><button class="primary" id="submitWord">Submit</button></div>
+  <p id="submitState" class="status">Your word stays hidden until both submit.</p>
+  <div id="reveal" class="hidden"><div class="players"><div class="player"><strong class="a">PLAYER A</strong><div id="wordA" class="result"></div></div><div class="player"><strong class="b">PLAYER B</strong><div id="wordB" class="result"></div></div></div><div id="roundResult" class="result"></div><p id="nextInfo" class="status"></p><button id="nextRound" class="primary" style="width:100%">Continue</button></div>
+ </div>
+ <div id="endPhase" class="hidden"><div class="result" id="endTitle"></div><p id="endText" class="status"></p><button onclick="location.reload()" class="primary" style="width:100%">Play again</button></div>
+</section>
+<div class="footer">Words are private until both players submit. 10 rounds maximum.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let peer,conn,host=false,room='',role='',phase='',round=1,topic='',timer=null,seconds=0,submitted=false,waitingNext=false;
+function say(id,msg){$(id).textContent=msg}
+function show(id,on=true){$(id).classList.toggle('hidden',!on)}
+function send(type,data={}){if(conn&&conn.open)conn.send({type,...data})}
+function addChat(message, sender, mine=false){
+ const log=$('chatLog');
+ if(log.querySelector('.muted'))log.innerHTML='';
+ const item=document.createElement('div');item.className='bubble'+(mine?' mine':'');
+ const who=document.createElement('span');who.className='who';who.textContent=sender;
+ const body=document.createElement('span');body.textContent=message;
+ item.append(who,body);log.append(item);log.scrollTop=log.scrollHeight;
+}
+function startClock(n,done){clearInterval(timer);seconds=n;const el=phase==='topic'?'topicTimer':'roundTimer';$(el).textContent=seconds;timer=setInterval(()=>{seconds--;$(el).textContent=Math.max(0,seconds);if(seconds<=0){clearInterval(timer);done()}},1000)}
+function setConnected(){show('lobby',false);show('game');say('roomLabel',room);say('role',role==='A'?'Player A':'Player B');say('aState',role==='A'?'You are here':'Connected');say('bState',role==='B'?'You are here':'Connected');}
+function beginTopic(){phase='topic';show('topicPhase');show('roundPhase',false);show('endPhase',false);show('topicHost',host);show('topicWait',!host);say('topicWait',host?'Enter the topic you both agreed on.':'Waiting for Player A to lock the agreed topic…');startClock(10,()=>{if(host&&!topic.trim()){topic='Random topic';send('topic',{topic});beginRounds()} });}
+function lockTopic(){const t=$('topicInput').value.trim();if(!t)return alert('Enter the agreed topic first.');topic=t;send('topic',{topic});beginRounds()}
+function beginRounds(){clearInterval(timer);phase='round';round=1;show('topicPhase',false);show('roundPhase');show('endPhase',false);say('topicDisplay',topic);prepareRound()}
+function prepareRound(){submitted=false;waitingNext=false;show('reveal',false);$('wordInput').value='';$('wordInput').disabled=false;$('submitWord').disabled=false;say('roundNo',round);say('submitState','Your word stays hidden until both submit.');$('roundDots').innerHTML=Array.from({length:10},(_,i)=>`<span class="dot ${i<round-1?'done':i===round-1?'current':''}"></span>`).join('');startClock(5,()=>{if(!submitted)submit('')})}
+function submit(v){if(submitted)return;v=(v||$('wordInput').value).trim();if(!v)v='—';submitted=true;$('wordInput').disabled=true;$('submitWord').disabled=true;send('word',{round,word:v,role});say('submitState','Submitted. Waiting for the other player…');if(role==='A')localWords.A=v;else localWords.B=v;checkWords()}
+let localWords={A:null,B:null},remoteWords={A:null,B:null};
+function checkWords(){const a=localWords.A||remoteWords.A,b=localWords.B||remoteWords.B;if(a!==null&&b!==null){clearInterval(timer);show('reveal');say('wordA',a);say('wordB',b);const match=a.toLocaleLowerCase()===b.toLocaleLowerCase()&&a!=='—';say('roundResult',match?'🎉 MATCH! YOU WIN TOGETHER':'Not a match');say('nextInfo',match?'You both thought alike!':round===10?'That was the final round.':'Next round starts fresh — previous words will not be shown again.');show('nextRound',!match&&round<10);if(match){send('finish',{win:true});endGame(true)}else if(round===10){send('finish',{win:false});endGame(false)}else{waitingNext=true;show('nextRound',true);say('nextInfo','Continue when ready. The next round starts for both players.');send('revealed',{round})}}}
+function continueRound(){send('next',{round});if(role==='A')advanceRound()}
+function advanceRound(){if(!waitingNext)return;waitingNext=false;round++;localWords={A:null,B:null};remoteWords={A:null,B:null};prepareRound();if(role==='A')send('nextStart',{round})}
+function endGame(win){clearInterval(timer);show('endPhase');show('roundPhase',false);say('endTitle',win?'🎉 You won together!':'Game over');say('endText',win?'You found the same word. Great minds think alike.':'You used all 10 rounds without a match. Try again!')}
+function receive(m){if(!m||!m.type)return;
+ if(m.type==='hello'){say('bState','Connected');send('ready');}\n if(m.type==='chat'){addChat(m.message,m.role==='A'?'Player A':'Player B',false);}
+ if(m.type==='ready'){say('aState','Connected');beginTopic()}
+ if(m.type==='topic'){topic=m.topic;say('topicDisplay',topic);beginRounds()}
+ if(m.type==='word'){if(m.round!==round)return;if(m.role==='A')remoteWords.A=m.word;else remoteWords.B=m.word;checkWords()}
+ if(m.type==='revealed'){if(role==='B'){waitingNext=true;show('nextRound',true);say('nextInfo','Both words revealed. Continue when ready.')} }
+ if(m.type==='next'){if(role==='A'&&waitingNext)advanceRound();else if(role==='B'){waitingNext=true;send('nextReady',{round})}}
+ if(m.type==='nextReady'){if(role==='A'&&waitingNext)advanceRound()}
+ if(m.type==='finish'){endGame(!!m.win)}
+}
+$('create').onclick=()=>{if(!window.Peer)return say('lobbyStatus','Could not load the connection service. Check your internet and refresh.');host=true;role='A';room=Math.random().toString(36).slice(2,8).toUpperCase();peer=new Peer('thinkalike-'+room);say('lobbyStatus','Creating room…');peer.on('open',()=>{show('shareBox');say('roomCode',room);say('lobbyStatus','Room ready. Waiting for Player B…')});peer.on('connection',c=>{conn=c;conn.on('open',()=>{setConnected();send('hello');});conn.on('data',receive);conn.on('close',()=>say('bState','Disconnected'));});peer.on('error',e=>say('lobbyStatus','Connection error: '+e.type+'. Try creating another room.'))};
+$('join').onclick=()=>{room=$('joinCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(room))return say('lobbyStatus','Enter the 6-character room code.');role='B';peer=new Peer();say('lobbyStatus','Connecting…');peer.on('open',()=>{conn=peer.connect('thinkalike-'+room);conn.on('open',()=>{setConnected();send('hello');});conn.on('data',receive);conn.on('error',()=>say('lobbyStatus','Could not join. Check the code and try again.'));});peer.on('error',e=>say('lobbyStatus','Connection error: '+e.type+'. Check the code and try again.'))};
+$('copy').onclick=()=>navigator.clipboard?.writeText(room).then(()=>say('lobbyStatus','Room code copied!')).catch(()=>{});
+$('setTopic').onclick=lockTopic;
+$('chatForm').addEventListener('submit',e=>{
+ e.preventDefault();const message=$('chatInput').value.trim();
+ if(!message||phase!=='topic')return;
+ addChat(message,role==='A'?'You':'You',true);send('chat',{message,role});$('chatInput').value='';
+});
+$('submitWord').onclick=()=>submit();$('wordInput').addEventListener('keydown',e=>{if(e.key==='Enter')submit()});$('nextRound').onclick=continueRound;
+</script></body></html>
